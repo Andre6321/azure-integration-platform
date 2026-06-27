@@ -1,0 +1,23 @@
+# Build output
+bin/
+obj/
+out/
+
+# Azure Functions local settings (never commit secrets)
+local.settings.json
+
+# User-specific / IDE
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Test results
+[Tt]est[Rr]esults/
+*.trx
+coverage*.json
+coverage*.xml
+
+# OS
+.DS_Store
+Thumbs.db

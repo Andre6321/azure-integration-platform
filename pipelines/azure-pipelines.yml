@@ -1,0 +1,99 @@
+# Multi-stage pipeline: build and test the .NET solution, validate and deploy the
+# Bicep infrastructure, then deploy both Function Apps. The service connection and
+# resource group are supplied as pipeline variables / variable groups.
+
+trigger:
+  branches:
+    include:
+      - main
+
+variables:
+  buildConfiguration: 'Release'
+  azureServiceConnection: 'azure-integration-platform-sc'
+  resourceGroup: 'rg-order-integration-dev'
+  location: 'australiaeast'
+  namePrefix: 'ordrint'
+  environmentName: 'dev'
+
+stages:
+  - stage: Build
+    displayName: Build and test
+    jobs:
+      - job: build
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              packageType: 'sdk'
+              version: '8.0.x'
+
+          - script: dotnet restore
+            displayName: Restore
+
+          - script: dotnet build --configuration $(buildConfiguration) --no-restore
+            displayName: Build
+
+          - script: dotnet test --configuration $(buildConfiguration) --no-build --logger trx --results-directory $(Agent.TempDirectory)/testresults
+            displayName: Test
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'VSTest'
+              testResultsFiles: '$(Agent.TempDirectory)/testresults/*.trx'
+
+          - script: |
+              dotnet publish src/OrderApi/OrderApi.csproj -c $(buildConfiguration) -o $(Build.ArtifactStagingDirectory)/orderapi
+              dotnet publish src/OrderProcessor/OrderProcessor.csproj -c $(buildConfiguration) -o $(Build.ArtifactStagingDirectory)/orderprocessor
+            displayName: Publish function apps
+
+          - publish: $(Build.ArtifactStagingDirectory)
+            artifact: drop
+
+  - stage: Infrastructure
+    displayName: Deploy infrastructure
+    dependsOn: Build
+    jobs:
+      - job: bicep
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: AzureCLI@2
+            displayName: Deploy Bicep
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                az deployment group create \
+                  --resource-group $(resourceGroup) \
+                  --template-file infra/main.bicep \
+                  --parameters namePrefix=$(namePrefix) environment=$(environmentName) location=$(location)
+
+  - stage: Deploy
+    displayName: Deploy function apps
+    dependsOn: Infrastructure
+    jobs:
+      - job: deploy
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - download: current
+            artifact: drop
+
+          - task: AzureFunctionApp@2
+            displayName: Deploy Order API
+            inputs:
+              connectedServiceNameARM: $(azureServiceConnection)
+              appType: 'functionAppLinux'
+              appName: 'orderapi-$(namePrefix)-$(environmentName)'
+              package: '$(Pipeline.Workspace)/drop/orderapi'
+
+          - task: AzureFunctionApp@2
+            displayName: Deploy Order Processor
+            inputs:
+              connectedServiceNameARM: $(azureServiceConnection)
+              appType: 'functionAppLinux'
+              appName: 'orderproc-$(namePrefix)-$(environmentName)'
+              package: '$(Pipeline.Workspace)/drop/orderprocessor'

@@ -1,0 +1,24 @@
+### Submit a valid order (replace <host> and <code> after deployment)
+POST https://<host>/api/orders?code=<function-key>
+Content-Type: application/json
+
+{
+  "orderId": "ORD-1001",
+  "customerId": "CUST-42",
+  "lines": [
+    { "sku": "SKU-1", "quantity": 2, "unitPrice": 19.95 },
+    { "sku": "SKU-2", "quantity": 1, "unitPrice": 49.00 }
+  ]
+}
+
+### Submit an invalid order (missing customerId, empty lines) -> 400 with details
+POST https://<host>/api/orders?code=<function-key>
+Content-Type: application/json
+
+{
+  "orderId": "ORD-1002",
+  "lines": []
+}
+
+### Health probe (anonymous)
+GET https://<host>/api/health
