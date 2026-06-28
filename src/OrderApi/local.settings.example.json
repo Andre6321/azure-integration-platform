@@ -5,6 +5,7 @@
     "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
     "ServiceBus:FullyQualifiedNamespace": "<your-namespace>.servicebus.windows.net",
     "ServiceBus:OrdersQueue": "orders",
+    "Storage:BlobEndpoint": "https://<your-account>.blob.core.windows.net",
     "APPLICATIONINSIGHTS_CONNECTION_STRING": "<your-app-insights-connection-string>"
   }
 }

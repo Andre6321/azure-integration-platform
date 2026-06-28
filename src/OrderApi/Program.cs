@@ -1,3 +1,4 @@
+using Integration.Storage;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -12,6 +13,7 @@ var host = new HostBuilder()
 
         services.AddSingleton<IOrderValidator, OrderValidator>();
         services.AddSingleton<IOrderPublisher, ServiceBusOrderPublisher>();
+        services.AddBlobArchiver();
     })
     .Build();
 

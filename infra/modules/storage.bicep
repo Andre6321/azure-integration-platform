@@ -10,6 +10,13 @@ param location string
 @description('Tags applied to every resource.')
 param tags object
 
+@description('Blob containers used by the integration for audit and downstream records.')
+param containerNames array = [
+  'received-orders'
+  'processed-orders'
+  'notifications'
+]
+
 // Storage account names must be 3-24 chars, lowercase alphanumeric and globally
 // unique, so we hash the resource group id into the name.
 var accountName = toLower('st${namePrefix}${environment}${uniqueString(resourceGroup().id)}')
@@ -29,5 +36,21 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-01-01' = {
   }
 }
 
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-01-01' = {
+  parent: storageAccount
+  name: 'default'
+}
+
+resource containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-01-01' = [
+  for name in containerNames: {
+    parent: blobService
+    name: name
+    properties: {
+      publicAccess: 'None'
+    }
+  }
+]
+
 output accountName string = storageAccount.name
 output accountId string = storageAccount.id
+output blobEndpoint string = storageAccount.properties.primaryEndpoints.blob

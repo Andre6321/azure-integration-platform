@@ -76,6 +76,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
   }
 }
 
+output id string = functionApp.id
 output name string = functionApp.name
 output defaultHostName string = functionApp.properties.defaultHostName
 output principalId string = functionApp.identity.principalId

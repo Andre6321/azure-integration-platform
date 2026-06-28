@@ -1,17 +1,19 @@
 # Azure Integration Platform
 
-A small but production-shaped reference implementation of an **event-driven
-integration** on Azure, built with C#/.NET isolated Azure Functions, Service Bus,
-Event Grid, managed-identity security, Bicep infrastructure as code, and an Azure
-DevOps pipeline.
+A production-shaped reference implementation of an **event-driven integration** on
+Azure, built with C#/.NET isolated Azure Functions, API Management, Service Bus,
+Event Grid, Logic Apps, Blob Storage, Key Vault, managed-identity security, Bicep
+infrastructure as code, and an Azure DevOps pipeline.
 
-It models a common real-world pattern: accept an order over HTTP, level the load
-through a queue, process it asynchronously, and publish a domain event for any
-number of downstream subscribers.
+It models a common real-world pattern: accept an order through a managed API, level
+the load through a queue, process it asynchronously, archive each stage for audit,
+and publish a domain event that a downstream handler reacts to.
 
 ```
-HTTP  ─►  Order API  ─►  Service Bus  ─►  Order Processor  ─►  Event Grid  ─►  subscribers
-        (validate)        (queue)          (process)            (fan-out)
+APIM ─► Order API ─► Service Bus ─► Order Processor ─► Event Grid ─► Notification Handler
+        (validate,      (queue)        (process,                       (record +
+         archive,                       archive,                        notify)
+         publish)                       publish)
 ```
 
 See [docs/architecture.md](docs/architecture.md) for the full diagram and the
@@ -19,25 +21,36 @@ reasoning behind each decision.
 
 ## What it demonstrates
 
-- **Azure integration services**: Functions (HTTP and Service Bus triggers),
-  Service Bus queue with dead-lettering, Event Grid custom topic.
-- **Secure by default**: local auth disabled on Service Bus and Event Grid; each
-  Function App uses its **system-assigned managed identity** with least-privilege
-  RBAC (Data Sender / Receiver). No secrets in code or config.
-- **Infrastructure as code**: modular Bicep in the spirit of Azure Verified
-  Modules, one file per concern, composed in `infra/main.bicep`.
-- **CI/CD**: a three-stage Azure DevOps pipeline (build + test, deploy infra,
-  deploy apps) in `pipelines/azure-pipelines.yml`.
+- **Azure integration services end to end**: API Management in front of HTTP
+  Functions, a Service Bus queue with dead-lettering, an Event Grid custom topic
+  with a filtered Azure Function subscription, and a Consumption Logic App for a
+  low-code routing path.
+- **Blob Storage as an audit trail**: every stage writes a JSON record to its own
+  container (`received-orders`, `processed-orders`, `notifications`).
+- **Secure by default**: Service Bus, Event Grid, Blob Storage and Key Vault all use
+  each app's **system-assigned managed identity** with least-privilege RBAC. No
+  secrets or connection strings for the app's dependencies live in code or config.
+- **Configuration through Key Vault**: the processor reads a setting delivered as a
+  Key Vault reference, resolved at runtime by its managed identity.
+- **Observability**: custom Application Insights events (`OrderAccepted`,
+  `OrderProcessed`, `NotificationSent`) alongside structured logs and Log Analytics.
+- **Infrastructure as code**: modular Bicep in the spirit of Azure Verified Modules,
+  one file per concern, composed in `infra/main.bicep` and validated with `bicep build`.
+- **CI/CD**: a three-stage Azure DevOps pipeline (build + test, deploy infra, deploy
+  apps) in `pipelines/azure-pipelines.yml`.
 - **Tested**: unit tests for the validation logic, runnable with `dotnet test`.
 
 ## Repository layout
 
 ```
 shared/Integration.Contracts   Shared Order / OrderProcessedEvent contracts
-src/OrderApi                    HTTP-triggered Function: validate + enqueue
-src/OrderProcessor             Service Bus-triggered Function: process + publish
+shared/Integration.Storage     Blob archiver used by every function
+src/OrderApi                    HTTP Function: validate, archive, enqueue
+src/OrderProcessor             Service Bus Function: process, archive, publish event
+src/NotificationHandler        Event Grid Function: record + notify
 tests/OrderApi.Tests           xUnit tests for the validator
 infra                          Bicep (main + modules + parameters)
+logic-apps                     Logic App workflow definition
 pipelines                      Azure DevOps multi-stage pipeline
 docs                           Architecture notes + sample requests
 ```
@@ -51,17 +64,16 @@ dotnet build
 dotnet test
 ```
 
-To run the Functions locally you also need the Azure Functions Core Tools and the
-Azure Storage emulator (Azurite). Copy each `local.settings.example.json` to
-`local.settings.json`, fill in your namespace and topic, then:
+To validate the infrastructure (requires the Bicep CLI):
 
 ```bash
-cd src/OrderApi && func start
-# in another terminal
-cd src/OrderProcessor && func start
+bicep build infra/main.bicep
 ```
 
-Sample requests are in [docs/sample-order.http](docs/sample-order.http).
+To run the Functions locally you also need the Azure Functions Core Tools and the
+Azure Storage emulator (Azurite). Copy each `local.settings.example.json` to
+`local.settings.json` and fill in your namespace, topic and blob endpoint. Sample
+requests are in [docs/sample-order.http](docs/sample-order.http).
 
 ## Deploy to Azure
 
@@ -74,13 +86,12 @@ az deployment group create \
   --parameters infra/main.parameters.json
 ```
 
-Then publish the two Function Apps (the pipeline does this automatically on a push
-to `main`).
+The Azure DevOps pipeline performs the same deployment and then publishes the three
+Function Apps on a push to `main`.
 
 ## Notes
 
-This is a portfolio / reference project, deliberately scoped to stay readable while
-still showing the patterns that matter in enterprise integration: asynchronous
-messaging, event-driven fan-out, identity-based security, IaC and automated
-delivery. It is intentionally easy to extend, for example by adding an APIM facade
-in front of the API or a second Event Grid subscriber.
+This is a portfolio / reference project, scoped to stay readable while exercising the
+services and patterns that matter in enterprise integration: a managed API facade,
+asynchronous messaging, event-driven fan-out, low-code orchestration, identity-based
+security, durable audit, infrastructure as code and automated delivery.

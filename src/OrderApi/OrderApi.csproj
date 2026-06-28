@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\shared\Integration.Contracts\Integration.Contracts.csproj" />
+    <ProjectReference Include="..\..\shared\Integration.Storage\Integration.Storage.csproj" />
   </ItemGroup>
 
   <ItemGroup>

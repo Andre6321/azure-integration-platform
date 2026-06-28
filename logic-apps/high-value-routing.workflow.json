@@ -1,0 +1,66 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {},
+  "triggers": {
+    "When_an_order_summary_is_received": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "orderId": { "type": "string" },
+            "customerId": { "type": "string" },
+            "total": { "type": "number" }
+          },
+          "required": [ "orderId", "total" ]
+        }
+      }
+    }
+  },
+  "actions": {
+    "Route_by_value": {
+      "type": "If",
+      "expression": {
+        "and": [
+          {
+            "greaterOrEquals": [
+              "@triggerBody()?['total']",
+              1000
+            ]
+          }
+        ]
+      },
+      "actions": {
+        "Respond_manual_review": {
+          "type": "Response",
+          "kind": "Http",
+          "inputs": {
+            "statusCode": 200,
+            "body": {
+              "orderId": "@triggerBody()?['orderId']",
+              "routing": "manual-review"
+            }
+          }
+        }
+      },
+      "else": {
+        "actions": {
+          "Respond_auto_approve": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": {
+              "statusCode": 200,
+              "body": {
+                "orderId": "@triggerBody()?['orderId']",
+                "routing": "auto-approve"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "outputs": {}
+}
