@@ -36,5 +36,6 @@ resource ordersQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview'
 }
 
 output name string = namespace.name
+output id string = namespace.id
 output fullyQualifiedNamespace string = '${namespace.name}.servicebus.windows.net'
 output ordersQueueName string = ordersQueue.name

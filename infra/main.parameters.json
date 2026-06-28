@@ -10,6 +10,9 @@
     },
     "processingTier": {
       "value": "standard"
+    },
+    "alertEmail": {
+      "value": ""
     }
   }
 }

@@ -32,8 +32,10 @@ reasoning behind each decision.
   secrets or connection strings for the app's dependencies live in code or config.
 - **Configuration through Key Vault**: the processor reads a setting delivered as a
   Key Vault reference, resolved at runtime by its managed identity.
-- **Observability**: custom Application Insights events (`OrderAccepted`,
-  `OrderProcessed`, `NotificationSent`) alongside structured logs and Log Analytics.
+- **Observability and alerting**: correlation by business context (custom dimensions),
+  stable error codes matched by KQL alerts, deliberate dead-letter classification, and
+  Bicep-deployed log-query and Service Bus dead-letter alerts. See
+  [docs/logging-and-alerts.md](docs/logging-and-alerts.md).
 - **Infrastructure as code**: modular Bicep in the spirit of Azure Verified Modules,
   one file per concern, composed in `infra/main.bicep` and validated with `bicep build`.
 - **CI/CD**: a three-stage Azure DevOps pipeline (build + test, deploy infra, deploy
@@ -45,6 +47,7 @@ reasoning behind each decision.
 ```
 shared/Integration.Contracts   Shared Order / OrderProcessedEvent contracts
 shared/Integration.Storage     Blob archiver used by every function
+shared/Integration.Observability  Logging setup, error codes, correlation scopes
 src/OrderApi                    HTTP Function: validate, archive, enqueue
 src/OrderProcessor             Service Bus Function: process, archive, publish event
 src/NotificationHandler        Event Grid Function: record + notify

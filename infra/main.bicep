@@ -31,6 +31,12 @@ var tags = {
   managedBy: 'bicep'
 }
 
+// Function App names are deterministic, so they can be referenced at start of
+// deployment (for example inside alert-query for-loops) without a module output.
+var orderApiName = 'orderapi-${suffix}'
+var orderProcessorName = 'orderproc-${suffix}'
+var notificationHandlerName = 'ordernotify-${suffix}'
+
 module monitoring 'modules/monitoring.bicep' = {
   name: 'monitoring'
   params: {
@@ -72,6 +78,9 @@ module eventGrid 'modules/eventgrid.bicep' = {
 @secure()
 param processingTier string
 
+@description('Optional email address for alert notifications. Leave empty to deploy the Action Group with no receivers.')
+param alertEmail string = ''
+
 module keyVault 'modules/keyvault.bicep' = {
   name: 'keyVault'
   params: {
@@ -85,7 +94,7 @@ module keyVault 'modules/keyvault.bicep' = {
 module orderApi 'modules/functionApp.bicep' = {
   name: 'orderApi'
   params: {
-    appName: 'orderapi-${suffix}'
+    appName: orderApiName
     location: location
     tags: tags
     storageAccountName: storage.outputs.accountName
@@ -110,7 +119,7 @@ module orderApi 'modules/functionApp.bicep' = {
 module orderProcessor 'modules/functionApp.bicep' = {
   name: 'orderProcessor'
   params: {
-    appName: 'orderproc-${suffix}'
+    appName: orderProcessorName
     location: location
     tags: tags
     storageAccountName: storage.outputs.accountName
@@ -145,7 +154,7 @@ module orderProcessor 'modules/functionApp.bicep' = {
 module notificationHandler 'modules/functionApp.bicep' = {
   name: 'notificationHandler'
   params: {
-    appName: 'ordernotify-${suffix}'
+    appName: notificationHandlerName
     location: location
     tags: tags
     storageAccountName: storage.outputs.accountName
@@ -201,6 +210,79 @@ module rbac 'modules/rbac.bicep' = {
     orderApiPrincipalId: orderApi.outputs.principalId
     orderProcessorPrincipalId: orderProcessor.outputs.principalId
     notificationPrincipalId: notificationHandler.outputs.principalId
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Alerting: an Action Group, error-code log-query alerts, and a Service Bus
+// dead-letter metric alert. The log queries match the stable error codes that
+// the application logs (see Integration.Observability.ErrorCodes).
+// ---------------------------------------------------------------------------
+
+module actionGroup 'modules/actionGroup.bicep' = {
+  name: 'actionGroup'
+  params: {
+    name: 'ag-${suffix}'
+    shortName: 'OrderIntg'
+    tags: tags
+    emailReceiver: alertEmail
+  }
+}
+
+var alertDefinitions = [
+  {
+    name: 'alert-processing-failed-${suffix}'
+    description: 'Order processing failures (OIPRC0001) in the Order Processor.'
+    severity: 1
+    threshold: 1
+    query: 'traces | where message has "OIPRC0001" | where severityLevel == 3 | where cloud_RoleName == "${orderProcessorName}"'
+  }
+  {
+    name: 'alert-order-publish-failed-${suffix}'
+    description: 'Order publish failures (OICOM0001) in the Order API.'
+    severity: 1
+    threshold: 1
+    query: 'traces | where message has "OICOM0001" | where severityLevel == 3 | where cloud_RoleName == "${orderApiName}"'
+  }
+  {
+    name: 'alert-event-publish-failed-${suffix}'
+    description: 'Event publish failures (OICOM0002).'
+    severity: 1
+    threshold: 1
+    query: 'traces | where message has "OICOM0002" | where severityLevel == 3'
+  }
+  {
+    name: 'alert-processor-exceptions-${suffix}'
+    description: 'Any exception raised by the Order Processor.'
+    severity: 2
+    threshold: 1
+    query: 'exceptions | where cloud_RoleName == "${orderProcessorName}"'
+  }
+]
+
+module logQueryAlerts 'modules/logQueryAlert.bicep' = [for definition in alertDefinitions: {
+  name: 'lqa-${definition.name}'
+  params: {
+    name: definition.name
+    location: location
+    tags: tags
+    scopeResourceId: monitoring.outputs.appInsightsId
+    actionGroupId: actionGroup.outputs.id
+    severity: definition.severity
+    query: definition.query
+    threshold: definition.threshold
+    alertDescription: definition.description
+  }
+}]
+
+module deadLetterAlert 'modules/serviceBusDeadLetterAlert.bicep' = {
+  name: 'deadLetterAlert'
+  params: {
+    name: 'alert-sb-deadletter-${suffix}'
+    serviceBusId: serviceBus.outputs.id
+    actionGroupId: actionGroup.outputs.id
+    severity: 1
+    threshold: 1
   }
 }
 

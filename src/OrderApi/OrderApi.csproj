@@ -11,10 +11,14 @@
   <ItemGroup>
     <ProjectReference Include="..\..\shared\Integration.Contracts\Integration.Contracts.csproj" />
     <ProjectReference Include="..\..\shared\Integration.Storage\Integration.Storage.csproj" />
+    <ProjectReference Include="..\..\shared\Integration.Observability\Integration.Observability.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <None Update="host.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="local.settings.json">
