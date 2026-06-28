@@ -67,6 +67,64 @@ public class OrderValidatorTests
     }
 
     [Fact]
+    public void Validate_WhitespaceOrderId_Fails()
+    {
+        var order = ValidOrder() with { OrderId = "   " };
+
+        var result = _validator.Validate(order);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.Contains("OrderId"));
+    }
+
+    [Fact]
+    public void Validate_NegativeUnitPrice_Fails()
+    {
+        var order = ValidOrder() with
+        {
+            Lines = new[] { new OrderLine { Sku = "SKU-1", Quantity = 1, UnitPrice = -5m } }
+        };
+
+        var result = _validator.Validate(order);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.Contains("UnitPrice"));
+    }
+
+    [Fact]
+    public void Validate_ReportsEveryProblem_NotJustTheFirst()
+    {
+        var order = new Order
+        {
+            OrderId = "",
+            CustomerId = "",
+            Lines = Array.Empty<OrderLine>()
+        };
+
+        var result = _validator.Validate(order);
+
+        result.Errors.Should().HaveCountGreaterThanOrEqualTo(3);
+    }
+
+    [Fact]
+    public void Validate_SecondLineInvalid_IdentifiesThatLine()
+    {
+        var order = ValidOrder() with
+        {
+            Lines = new[]
+            {
+                new OrderLine { Sku = "SKU-1", Quantity = 1, UnitPrice = 10m },
+                new OrderLine { Sku = "", Quantity = 1, UnitPrice = 10m }
+            }
+        };
+
+        var result = _validator.Validate(order);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.Contains("Line 2"));
+    }
+
+    [Fact]
     public void Total_IsDerivedFromLines()
     {
         var order = ValidOrder() with

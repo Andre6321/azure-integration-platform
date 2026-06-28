@@ -20,7 +20,6 @@ namespace OrderProcessor.Functions;
 public class ProcessOrderFunction
 {
     private const string ProcessedContainer = "processed-orders";
-    private const decimal HighValueThreshold = 1000m;
 
     private readonly IEventPublisher _eventPublisher;
     private readonly IBlobArchiver _archiver;
@@ -66,7 +65,7 @@ public class ProcessOrderFunction
             OrderId = order.OrderId,
             CustomerId = order.CustomerId,
             Total = order.Total,
-            Status = order.Total >= HighValueThreshold ? "ProcessedHighValue" : "Processed"
+            Status = OrderClassifier.Classify(order.Total)
         };
 
         await _archiver.ArchiveAsync(ProcessedContainer, $"{order.OrderId}.json", processed, cancellationToken);
