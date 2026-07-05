@@ -168,14 +168,15 @@ module notificationHandler 'modules/functionApp.bicep' = {
   }
 }
 
-// API Management gateway in front of the Order API.
+// API Management gateway in front of the Order API. Depends on the app existing so
+// the function key named value can be resolved at deployment time.
 module apim 'modules/apim.bicep' = {
   name: 'apim'
   params: {
     suffix: suffix
     location: location
     tags: tags
-    orderApiHostName: orderApi.outputs.defaultHostName
+    functionAppName: orderApi.outputs.name
   }
 }
 
@@ -189,13 +190,15 @@ module logicApp 'modules/logicapp.bicep' = {
   }
 }
 
-// Subscribe the Notification Handler to the OrderProcessed events.
+// Subscribe the Notification Handler to the OrderProcessed events, with bounded
+// retries and dead-lettering into blob storage.
 module eventSubscription 'modules/eventSubscription.bicep' = {
   name: 'eventSubscription'
   params: {
     topicName: eventGrid.outputs.name
     functionAppName: notificationHandler.outputs.name
     functionName: 'HandleOrderProcessed'
+    deadLetterStorageAccountName: storage.outputs.accountName
   }
 }
 

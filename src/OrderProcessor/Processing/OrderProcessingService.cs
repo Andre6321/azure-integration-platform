@@ -41,6 +41,22 @@ public sealed class OrderProcessingService : IOrderProcessingService
 
     public async Task<OrderProcessedEvent> ProcessAsync(Order order, CancellationToken cancellationToken)
     {
+        // Idempotency: Service Bus is at-least-once, and broker duplicate detection only
+        // covers a time window. If this order was already processed, skip the work and,
+        // critically, do not publish the OrderProcessed event a second time.
+        var blobName = $"{order.OrderId}.json";
+        if (await _archiver.ExistsAsync(ProcessedContainer, blobName, cancellationToken))
+        {
+            _logger.LogInformation("Order {OrderId} already processed; duplicate delivery skipped", order.OrderId);
+            return new OrderProcessedEvent
+            {
+                OrderId = order.OrderId,
+                CustomerId = order.CustomerId,
+                Total = order.Total,
+                Status = "DuplicateSkipped"
+            };
+        }
+
         // Configuration delivered from Key Vault as a reference, resolved by managed identity.
         var processingTier = _configuration["Processing:Tier"] ?? "standard";
 
@@ -54,7 +70,7 @@ public sealed class OrderProcessingService : IOrderProcessingService
 
         try
         {
-            await _archiver.ArchiveAsync(ProcessedContainer, $"{order.OrderId}.json", processed, cancellationToken);
+            await _archiver.ArchiveAsync(ProcessedContainer, blobName, processed, cancellationToken);
             await _eventPublisher.PublishAsync(processed, cancellationToken);
         }
         catch (Exception ex)

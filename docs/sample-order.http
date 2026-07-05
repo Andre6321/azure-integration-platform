@@ -20,5 +20,20 @@ Content-Type: application/json
   "lines": []
 }
 
+### Submit a partner-format order (transformed to the canonical model at the boundary)
+POST https://<host>/api/partner-orders?code=<function-key>
+Content-Type: application/json
+x-correlation-id: 7f3f7de2-3d3a-4b7e-9a45-example
+
+{
+  "order_ref": "PO-2001",
+  "customer": { "customer_code": "CUST-77", "display_name": "Acme Pty Ltd" },
+  "lines": [
+    { "sku_code": "SKU-1", "qty": "2", "unit_price_cents": 1995 },
+    { "sku_code": "SKU-2", "qty": "1", "unit_price_cents": 4900 }
+  ],
+  "submitted_at": "2026-07-01T09:30:00Z"
+}
+
 ### Health probe (anonymous)
 GET https://<host>/api/health

@@ -10,11 +10,12 @@ param location string
 @description('Tags applied to every resource.')
 param tags object
 
-@description('Blob containers used by the integration for audit and downstream records.')
+@description('Blob containers used by the integration for audit, downstream records and Event Grid dead-lettering.')
 param containerNames array = [
   'received-orders'
   'processed-orders'
   'notifications'
+  'eventgrid-deadletters'
 ]
 
 // Storage account names must be 3-24 chars, lowercase alphanumeric and globally
@@ -39,6 +40,17 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-01-01' = {
 resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-01-01' = {
   parent: storageAccount
   name: 'default'
+  properties: {
+    // Data-protection baseline: deleted blobs and containers are recoverable for 7 days.
+    deleteRetentionPolicy: {
+      enabled: true
+      days: 7
+    }
+    containerDeleteRetentionPolicy: {
+      enabled: true
+      days: 7
+    }
+  }
 }
 
 resource containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-01-01' = [

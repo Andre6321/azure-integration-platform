@@ -60,12 +60,24 @@ public sealed class ServiceBusMessageHandler : IServiceBusMessageHandler
             return;
         }
 
-        using (_logger.BeginContextScope(new Dictionary<string, object?>
+        // Correlation context stamped by the publisher (context_-prefixed application
+        // properties, e.g. the caller's correlation id) flows into this side's log scope,
+        // so a single id traces the order across the queue in Application Insights.
+        var context = new Dictionary<string, object?>
         {
             ["orderId"] = order.OrderId,
             ["customerId"] = order.CustomerId,
             ["messageId"] = message.MessageId
-        }))
+        };
+        foreach (var property in message.ApplicationProperties)
+        {
+            if (property.Key.StartsWith(LoggingConstants.ContextPrefix, StringComparison.Ordinal))
+            {
+                context[property.Key[LoggingConstants.ContextPrefix.Length..]] = property.Value?.ToString();
+            }
+        }
+
+        using (_logger.BeginContextScope(context))
         {
             try
             {

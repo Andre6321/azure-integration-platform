@@ -15,6 +15,7 @@ var host = new HostBuilder()
         services.AddIntegrationObservability();
 
         services.AddSingleton<IOrderValidator, OrderValidator>();
+        services.AddSingleton<IOrderTransformer, PartnerOrderTransformer>();
         services.AddSingleton<IOrderPublisher, ServiceBusOrderPublisher>();
         services.AddBlobArchiver();
     })

@@ -14,6 +14,9 @@ public static class ErrorCodes
     /// <summary>A Service Bus message could not be parsed into an order.</summary>
     public const string UnreadableMessage = "OIVAL0002";
 
+    /// <summary>A partner-format order could not be transformed into the canonical model.</summary>
+    public const string TransformationFailed = "OIVAL0003";
+
     /// <summary>The order could not be enqueued to Service Bus.</summary>
     public const string OrderPublishFailed = "OICOM0001";
 

@@ -10,10 +10,10 @@ using OrderApi.Services;
 namespace OrderApi.Functions;
 
 /// <summary>
-/// Public entry point of the platform. Accepts an order over HTTP, validates it,
-/// archives the raw request to Blob Storage for audit, and hands it to Service Bus.
-/// All logging happens inside a correlation scope, so every line carries the order
-/// and customer ids as App Insights custom dimensions.
+/// Public entry point of the platform. Accepts a canonical order over HTTP,
+/// validates it, archives the raw request to Blob Storage for audit, and hands it
+/// to Service Bus. All logging happens inside a correlation scope, so every line
+/// carries the order, customer and correlation ids as App Insights custom dimensions.
 /// </summary>
 public class SubmitOrderFunction
 {
@@ -41,6 +41,8 @@ public class SubmitOrderFunction
         [HttpTrigger(AuthorizationLevel.Function, "post", Route = "orders")] HttpRequest request,
         CancellationToken cancellationToken)
     {
+        var correlationId = CorrelationId.Resolve(request);
+
         Order? order;
         try
         {
@@ -49,18 +51,19 @@ public class SubmitOrderFunction
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "{Code} Order payload could not be deserialised", ErrorCodes.ValidationFailed);
-            return new BadRequestObjectResult(new { error = "Invalid JSON payload" });
+            return new BadRequestObjectResult(new { error = "Invalid JSON payload", correlationId });
         }
 
         if (order is null)
         {
-            return new BadRequestObjectResult(new { error = "Empty payload" });
+            return new BadRequestObjectResult(new { error = "Empty payload", correlationId });
         }
 
         using (_logger.BeginContextScope(new Dictionary<string, object?>
         {
             ["orderId"] = order.OrderId,
-            ["customerId"] = order.CustomerId
+            ["customerId"] = order.CustomerId,
+            ["correlationId"] = correlationId
         }))
         {
             var validation = _validator.Validate(order);
@@ -71,23 +74,23 @@ public class SubmitOrderFunction
                     ErrorCodes.ValidationFailed,
                     string.Join("; ", validation.Errors));
 
-                return new BadRequestObjectResult(new { error = "Validation failed", details = validation.Errors });
+                return new BadRequestObjectResult(new { error = "Validation failed", details = validation.Errors, correlationId });
             }
 
             try
             {
                 // Durable audit trail of exactly what the platform received.
                 await _archiver.ArchiveAsync(ReceivedContainer, $"{order.OrderId}.json", order, cancellationToken);
-                await _publisher.PublishAsync(order, cancellationToken);
+                await _publisher.PublishAsync(order, correlationId, cancellationToken);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "{Code} Failed to accept order: {Message}", ErrorCodes.OrderPublishFailed, ex.Message);
-                return new ObjectResult(new { error = "Failed to accept order" }) { StatusCode = StatusCodes.Status500InternalServerError };
+                return new ObjectResult(new { error = "Failed to accept order", correlationId }) { StatusCode = StatusCodes.Status500InternalServerError };
             }
 
             _logger.LogInformation("Order accepted and queued for processing");
-            return new AcceptedResult(string.Empty, new { order.OrderId, status = "Accepted" });
+            return new AcceptedResult(string.Empty, new { order.OrderId, status = "Accepted", correlationId });
         }
     }
 }

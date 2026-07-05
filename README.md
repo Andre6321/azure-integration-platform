@@ -25,11 +25,27 @@ reasoning behind each decision.
   Functions, a Service Bus queue with dead-lettering, an Event Grid custom topic
   with a filtered Azure Function subscription, and a Consumption Logic App for a
   low-code routing path.
+- **Transformation at the boundary (anti-corruption layer)**: partners submit their
+  own format (snake_case, nested customer, prices in cents) to `/partner-orders`; a
+  dedicated transformer maps it onto the canonical model, accumulating every mapping
+  error into one response, so partner quirks never leak into the platform.
+- **Effectively-once processing**: Service Bus duplicate detection (MessageId = order
+  id) plus an idempotency check in the processor, so redelivered messages are skipped
+  and downstream events are never published twice.
+- **End-to-end correlation**: `x-correlation-id` is forwarded or generated at the
+  gateway, stamped onto the Service Bus message, and lifted into the consumer's log
+  scope, so one id traces an order across the pipeline in App Insights.
 - **Blob Storage as an audit trail**: every stage writes a JSON record to its own
-  container (`received-orders`, `processed-orders`, `notifications`).
+  container (`received-orders`, `processed-orders`, `notifications`), protected by
+  blob and container soft delete. Undeliverable Event Grid events dead-letter into
+  `eventgrid-deadletters` instead of being dropped.
 - **Secure by default**: Service Bus, Event Grid, Blob Storage and Key Vault all use
   each app's **system-assigned managed identity** with least-privilege RBAC. No
   secrets or connection strings for the app's dependencies live in code or config.
+  The gateway authenticates to the backend with a Function key resolved at deployment
+  time into a secret APIM named value, and backend-revealing headers are stripped
+  from responses. Production hardening (private endpoints, VNet, access restrictions)
+  is documented in [docs/architecture.md](docs/architecture.md).
 - **Configuration through Key Vault**: the processor reads a setting delivered as a
   Key Vault reference, resolved at runtime by its managed identity.
 - **Observability and alerting**: correlation by business context (custom dimensions),

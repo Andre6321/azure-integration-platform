@@ -46,4 +46,16 @@ public sealed class BlobArchiver : IBlobArchiver
 
         _logger.LogDebug("Archived {Blob} to container {Container}", blobName, containerName);
     }
+
+    public async Task<bool> ExistsAsync(string containerName, string blobName, CancellationToken cancellationToken = default)
+    {
+        var container = _client.GetBlobContainerClient(containerName);
+        if (!await container.ExistsAsync(cancellationToken))
+        {
+            return false;
+        }
+
+        var response = await container.GetBlobClient(blobName).ExistsAsync(cancellationToken);
+        return response.Value;
+    }
 }

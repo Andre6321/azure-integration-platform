@@ -32,6 +32,10 @@ resource ordersQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview'
     lockDuration: 'PT1M'
     deadLetteringOnMessageExpiration: true
     defaultMessageTimeToLive: 'P14D'
+    // Broker-level dedupe: publishers set MessageId to the order id, so a resubmitted
+    // order inside the window is dropped before it ever reaches the processor.
+    requiresDuplicateDetection: true
+    duplicateDetectionHistoryTimeWindow: 'PT10M'
   }
 }
 

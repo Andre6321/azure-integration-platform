@@ -33,16 +33,24 @@ public sealed class ServiceBusOrderPublisher : IOrderPublisher, IAsyncDisposable
         _sender = _client.CreateSender(queueName);
     }
 
-    public async Task PublishAsync(Order order, CancellationToken cancellationToken = default)
+    public async Task PublishAsync(Order order, string correlationId, CancellationToken cancellationToken = default)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(order);
 
+        // MessageId doubles as the duplicate-detection key: the queue is deployed with
+        // duplicate detection enabled, so a resubmitted order id is dropped by the broker.
         var message = new ServiceBusMessage(body)
         {
             ContentType = "application/json",
             MessageId = order.OrderId,
-            Subject = "OrderSubmitted"
+            Subject = "OrderSubmitted",
+            CorrelationId = correlationId
         };
+
+        // context_-prefixed application properties flow into the consumer's log scope,
+        // so both sides of the queue correlate in Application Insights.
+        message.ApplicationProperties["context_correlationId"] = correlationId;
+        message.ApplicationProperties["context_orderId"] = order.OrderId;
 
         await _sender.SendMessageAsync(message, cancellationToken);
         _logger.LogDebug("Published order {OrderId} to Service Bus", order.OrderId);
